@@ -3,19 +3,180 @@
 | DC to AA / Vice versa
 | DOCONV.mac
 | Author       : Kroaking
-| Version      : 3.4
-| Last Updated : 10/8/2025
-| Syntax       : Syntax: /macro DCCONV \amParam0\ax \amParam1\ax
-|				 Where: (\amParam0\ax = \agDC\ax or \agAA\ax  or \agCONVERT\ax or \agGIMME\ax) and (\amParam1\ax = # to convert or ALL)
+| Version      : 3.6
+| Last Updated : 11/30/2026
 |
-|				 Example: /macro DCCONV \amDC\ax \ay9\ax:  Converts \ay9\ax DC to \ay3\ax AA.
-|				 Example: /macro DCCONV \amAA\ax \ay10\ax:  Converts \ay10\ax AA to \ay30\ax DC.
-|				 Example: /macro DCCONV \amALL-AA\ax: Converts \arALL UNSPENT\ax AA to Alt Currency [\atDiamond Coin\ax].
-|				 Example: /macro DCCONV \amALL-DC\ax: Converts \arALL COMBINED DC\ax to AA.
-|				 Example: /macro DCCONV \amEXCHANGE\ax: Exchanges \arALL\ax Alt Currency [\atDiamond Coin\ax] ---> [\atDiamond Coin\ax].
-|				 Example: /macro DCCONV \amGIMME\ax: Makes \arALL\ax group memebers give you \arALL\ax their stacked [\atDiamond Coin\ax].
-|                Example: /macro DCCONV \amSTICKEMUP\ax: Makes \arALL\ax group memebers give you \arALL\ax their [\agCASH\ax].
-|                         ---- Use GIMME / STICKEMUP option(s) only on ONE (1) CHARACTER --- NEVER have the group run with that option !
+|--------------------------------------------------------------------------------
+| DESCRIPTION
+|--------------------------------------------------------------------------------
+| Converts Diamond Coin (DC) <-> Alternate Advancement points (AA) using the
+| in-game conversion NPC, and can collect Diamond Coin or cash (platinum, gold,
+| silver, copper) from every other member of your group.
+|
+|   Conversion rate:  1 AA = 3 DC   (ConversionRate variable, default 3)
+|
+| Diamond Coin exists in two places and the macro handles both:
+|   - Alternate Currency  : Alt Currency tab of the Inventory window (currency ID 20)
+|   - Inventory (item)    : stackable "Diamond Coin" items in your bags
+| Before converting DC to AA, the macro first RECLAIMS any bag DC into Alt
+| Currency. Before trading DC to another character it first CREATES bag DC out of
+| Alt Currency.
+|
+|--------------------------------------------------------------------------------
+| SYNTAX
+|--------------------------------------------------------------------------------
+|   /macro DoConv <Param0> [Param1]
+|
+|   Param0 = AA | DC | ALL-AA | ALL-DC | EXCHANGE | GIMME | STICKEMUP
+|   Param1 = number to convert (required for AA and DC only)
+|
+|   Running the macro with no / an invalid Param0, or with AA or DC and no number,
+|   prints the syntax help and ends the macro.
+|
+|--------------------------------------------------------------------------------
+| PARAMETERS
+|--------------------------------------------------------------------------------
+|   AA <#>      Convert <#> unspent AA into <#> x 3 Diamond Coin (Alt Currency).
+|               Example: /macro DoConv AA 10     (10 AA -> 30 DC)
+|
+|   DC <#>      Convert <#> Diamond Coin into <#> / 3 AA.  Any DC sitting in your
+|               bags is reclaimed to Alt Currency first.  Use multiples of 3.
+|               Example: /macro DoConv DC 9      (9 DC -> 3 AA)
+|
+|   ALL-AA      Convert ALL of your unspent AA into Diamond Coin (Alt Currency).
+|               Example: /macro DoConv ALL-AA
+|
+|   ALL-DC      Convert ALL of your combined DC (bag + Alt Currency) into AA.
+|               Bag DC is reclaimed first.
+|               Example: /macro DoConv ALL-DC
+|
+|   EXCHANGE    Turn ALL of your Alt Currency Diamond Coin into inventory
+|               Diamond Coin items (the stackable coins you can trade or sell).
+|               Does NOT talk to the NPC, so no zone / NPC check is made.
+|               Example: /macro DoConv EXCHANGE
+|
+|   GIMME       Collector mode.  Walks the group one member at a time and tells
+|               each PC to run this macro (TRADEMYDC) and hand ALL of their
+|               Diamond Coin to you.  Reclaims what you receive into Alt Currency
+|               after each trade.  Needs a group and a comm method (see below).
+|               Example: /macro DoConv GIMME
+|
+|   STICKEMUP   Collector mode, same as GIMME but each group member hands you
+|               ALL of their CASH (platinum, gold, silver, copper).
+|               Example: /macro DoConv STICKEMUP
+|
+|   *** Run GIMME / STICKEMUP on ONE (1) CHARACTER ONLY - the collector. ***
+|   *** NEVER start them on the whole group (e.g. via /bcaa or /e3bcaa).  ***
+|
+|   Internal parameters (sent automatically to group members by GIMME /
+|   STICKEMUP - do not type these yourself):
+|     TRADEMYDC   <NULL> <CollectorName> <CollectorID>   give all DC to collector
+|     TRADEMYCASH <NULL> <CollectorName> <CollectorID>   give all cash to collector
+|   The NULL placeholder in position 1 is REQUIRED so the collector name and ID
+|   land in Param2 / Param3.
+|
+|   NOTE: the old "CONVERT" keyword listed in earlier headers is not handled by
+|   the code and is not a valid parameter.
+|
+|--------------------------------------------------------------------------------
+| REQUIREMENTS
+|--------------------------------------------------------------------------------
+|   Zone      : AA / DC / ALL-AA / ALL-DC must be run in
+|               - The Plane of Knowledge (poknowledge)  -> NPC: Amphrtxi
+|               - Marr's Temple (freeporttemple)        -> NPC: Hoodah
+|               The macro targets the NPC, navigates to it (within 15 units),
+|               faces it, and then uses /say convert AA <#> or /say convert DC <#>.
+|               EXCHANGE, GIMME, STICKEMUP, TRADEMYDC and TRADEMYCASH work in any
+|               zone and skip the NPC step.
+|
+|   Plugins   : MQ2Nav (required - loaded automatically; macro ends if it cannot
+|               be loaded).  Mesh is reloaded with /nav reload if not loaded.
+|
+|   Comm      : GIMME / STICKEMUP (and the group members' replies) need ONE of
+|               the following.  Detected automatically, in this order:
+|                 1. E3Next        - detected via MQ2Mono; uses /e3bct
+|                 2. MQ2DanNet     - uses /dexecute  (/dex)
+|                 3. MQ2EQBC       - uses /bct  (reconnects with /bccmd connect)
+|
+|   Group     : GIMME / STICKEMUP require you to be in a group.  Only PC group
+|               members are asked to trade (pets / mercenaries are skipped), and
+|               every member must have this macro available as DoConv.mac.
+|
+|   Misc      : The Inventory window opens and closes itself (uses the "inventory"
+|               keybind) - do not move the Alt Currency tab or click while the
+|               macro runs.  Run the macro without other macros active.
+|
+|--------------------------------------------------------------------------------
+| HOW THE TRADE (GIMME / STICKEMUP) WORKS
+|--------------------------------------------------------------------------------
+|   1. Collector sends "/macro DoConv TRADEMYDC|TRADEMYCASH NULL <name> <ID>" to
+|      one group member, then waits (PauseUntilTradeDone = 1).
+|   2. The member converts Alt Currency DC to bag DC (DC only), targets the
+|      collector BY SPAWN ID, navigates to within 15 units, picks up the coin and
+|      hands it in.
+|   3. The member VERIFIES who it is trading with (Trade window partner name).  A
+|      Give window (NPC or pet) or a wrong partner cancels the trade, returns the
+|      coin to the bags and retries.
+|   4. The member remotely clicks TRADE on the collector's window, waits for the
+|      trade to close and confirms the coin left its inventory.
+|   5. The member runs ReleaseCollector, which sets PauseUntilTradeDone = 0 on the
+|      collector so it moves to the next group member.  This runs on EVERY exit
+|      path (success, failure, nothing to trade, give up).
+|   6. If a member never answers, the collector times out after TradeWaitMaxTicks,
+|      cancels any open trade and moves on.
+|
+|--------------------------------------------------------------------------------
+| TUNING VARIABLES (declared at the top of Sub Main)
+|--------------------------------------------------------------------------------
+|   ConversionRate      3     DC per 1 AA.
+|   DebugMacro          FALSE Set to TRUE for verbose debug echoes.
+|   MaxTradeAttempts    4     Hand-in retries before a member gives up.
+|   TradeFinishMaxTicks 40    Max ticks for a member to finish an open trade.
+|   TradeWaitMaxTicks   600   Max ticks the collector waits on one member.
+|   (1 tick = 0.5 sec, so the defaults are 20 sec and 5 min.)
+|
+|--------------------------------------------------------------------------------
+| SUBROUTINES
+|--------------------------------------------------------------------------------
+|   Main                 Parses parameters, sets comm type, dispatches the action.
+|   GiveMeYourDC         (member) Hand all Diamond Coin to the collector.
+|   GiveMeYourCash       (member) Hand all cash to the collector.
+|   HandInCoin           Pick up one coin type, re-target, hand in, verify.
+|   AcquireCollector     Target the collector by spawn ID and confirm it took.
+|   MoveToCollector      /nav to the collector by ID, then face them.
+|   VerifyTradePartner   TRUE only if a Trade window is open with the right PC.
+|   CancelAnyTrade       Close Trade / Give windows and clear the cursor.
+|   RemoteAcceptTrade    Tell the collector to click TRADE on their window.
+|   ReleaseCollector     Tell the collector to move on to the next member.
+|   ConvertAltDC2Currency  Alt Currency DC -> bag Diamond Coin items.
+|   ReclaimAltDC         Bag Diamond Coin items -> Alt Currency DC.
+|   CalculateMyAssets    Refresh AA / DC / Alt DC counters and exchange values.
+|   ShowMyAssets         Echo current holdings and what they convert to.
+|   DisplaySyntax        Echo usage help and end the macro.
+|   CheckZoneParameters  Verify zone, target / navigate to the conversion NPC.
+|   OpenInvWindow / CloseInvWindow   Toggle the Inventory window.
+|   CheckPluginComm      Detect / load MQ2DanNet or MQ2EQBC for group comms.
+|   CheckPlugin         Verify / load a required plugin or end the macro.
+|
+|--------------------------------------------------------------------------------
+| NOTES / CAUTIONS
+|--------------------------------------------------------------------------------
+|   - Conversions are made through the NPC with /say, so you must be standing
+|     near the correct NPC (the macro navigates there for you).
+|   - DC amounts that are not a multiple of 3 will not convert to a whole AA.
+|   - The macro ends itself if the zone is wrong, a required plugin is missing, or
+|     a named collector is not in your group.
+|   - Alt Currency tab index (5), Diamond Coin list row (2) and currency ID (20)
+|     are hard-coded; adjust them if the UI or server changes.
+|   - The pack/slot math for grabbing Diamond Coin (PackSlot - 22, ItemSlot + 1)
+|     assumes the standard bag slot numbering.
+|
+|--------------------------------------------------------------------------------
+| CHANGELOG
+|--------------------------------------------------------------------------------
+|   3.6  Hand-in retry loop, target-by-ID, trade partner verification (NPC / pet /
+|        wrong PC detection), collector timeout, ReleaseCollector on all exits,
+|        E3Next (MQ2Mono) comm detection, TRADEMYCASH / STICKEMUP added.
 |
 |--------------------------------------------------------------------------------
 #turbo 80
@@ -26,7 +187,7 @@
   Sub Main
 
 |------------------------------------------------------------------------- 
-  /declare MacroVersion				string	outer 	3.4
+  /declare MacroVersion				string	outer 	3.6
   
   /declare CurrentGroupMemberTrader	string	outer	NULL
   /declare CurrentZone				string	outer 	${Zone.Name}
@@ -65,6 +226,12 @@
   /declare ItemSlot 				int 	outer 0
   
   /declare DebugMacro				bool	outer	FALSE
+
+  | Hand-in retry / timeout tuning (1 tick = 0.5 sec)
+  /declare MaxTradeAttempts			int		outer	4
+  /declare TradeFinishMaxTicks		int		outer	40
+  /declare TradeWaitMaxTicks		int		outer	600
+  /declare TradeWaitTicks			int		outer	0
 |-------------------------------------------------------------------------
 
   |------------------------------------
@@ -331,11 +498,14 @@
 				|------------------------------------------------------------------				
 
 				/echo . . . Waiting until the trade is complete !!!
+				/varset TradeWaitTicks 0
 				:LoopUnTillTradeDone
 				/if (${PauseUntilTradeDone}==1) {
-					|/echo . . .
 					/delay 5
-					/goto :LoopUnTillTradeDone		
+					/varcalc TradeWaitTicks ${TradeWaitTicks}+1
+					/if (${TradeWaitTicks}<${TradeWaitMaxTicks}) /goto :LoopUnTillTradeDone
+					/echo \ar***\ax Timed out waiting on (\ay${CurrentGroupMemberTrader}\ax). Cancelling any open trade and moving on.
+					/call CancelAnyTrade
 				}				
 				|------------------------------------------------------------------	
 				
@@ -439,11 +609,14 @@
 				|------------------------------------------------------------------				
 
 				/echo . . . Waiting until the trade is complete !!!
-				:LoopUnTillTradeDone
+				/varset TradeWaitTicks 0
+				:LoopUnTillCashTradeDone
 				/if (${PauseUntilTradeDone}==1) {
-					|/echo . . .
 					/delay 5
-					/goto :LoopUnTillTradeDone		
+					/varcalc TradeWaitTicks ${TradeWaitTicks}+1
+					/if (${TradeWaitTicks}<${TradeWaitMaxTicks}) /goto :LoopUnTillCashTradeDone
+					/echo \ar***\ax Timed out waiting on (\ay${CurrentGroupMemberTrader}\ax). Cancelling any open trade and moving on.
+					/call CancelAnyTrade
 				}				
 				|------------------------------------------------------------------					
 			}
@@ -503,149 +676,188 @@
 |---------------------------------------------------------------------------------
 Sub GiveMeYourDC(string DCCollector, int DCCollectorID)
 
- 	/if (${DebugMacro}) /echo DCCollector=(${DCCollector}) 
-	/if (${DebugMacro}) /echo DCCollectorID=(${DCCollectorID}) 
-	
+	/if (${DebugMacro}) /echo DCCollector=(${DCCollector})
+	/if (${DebugMacro}) /echo DCCollectorID=(${DCCollectorID})
+
+	/declare TradeAttempt	int local 0
+	/declare StackGuard		int local 0
+	/declare WaitTicks		int local 0
+
 	|---------------------------
 	|-- If I have Alt DC, Convert it to inventory DC !
 	/if (${CurrentDCAC}>0) /call ConvertAltDC2Currency
-	|---------------------------	
+	|---------------------------
 
 	|---------------------------
-	| If I have DC to Trade !!!!
+	| Nothing to trade ?
 	|---------------------------
-	|---------------------------------
-	/if (${CurrentDC}>0) {
-	    /if (${DebugMacro}) /echo \ar***\ax FOUND [\atDiamond Coin\ax] in Pack(\at${PackSlot}\ax) Slot(\at${ItemSlot}\ax).
-		 		
-		/if (${DCCollector.NotEqual[NULL]} && !${Target.ID}) {
-			/echo Targetting (${DCCollector}) for [\atDiamond Coin\ax] trade.
-			:GetDCTarget
-			/squelch /target ${DCCollector}
-			/delay 3s ${Target.ID}==${DCCollectorID}
-			/if (${Target.ID}!=${DCCollectorID}) /goto :GetDCTarget
-		}
-	  	 
-		| --- Group Member Check
-		/if ( ${SpawnCount[group ${DCCollector}]}==1 ) {
-	      /echo (${DCCollector}) is a valid group member.	  
-		} else {
-	      /echo (${DCCollector}) is \arNOT\ax a valid group member.
-		  /echo Ending macro !
-		  /end
-		}
-		
-		/call CheckPlugin MQ2Nav
-
-		| --- Group Member Distance Check	  
-		/if (${Target.ID}==${DCCollectorID} && ${Target.Distance}>15) {
-			/echo Moving to (${DCCollector}) for [\atDiamond Coin\ax] trade.
-			/nav target
-			:Nav2DCCollector
-			/echo . . .
-			/delay 5 ${Target.Distance}<=15
-			/if (${Target.Distance}>15) /goto :Nav2DCCollector
-		} 		
-		
-		/if (${DebugMacro}) /echo Looking / Facing (${DCCollector}).
-		/face fast
-		/look 0
-		/delay 10
-
-		|--------------------------------------------------------
-		| GRAB THE DC
-		|--------------------------------------------------------
-		
-		:GetMoreDC
-		|---------------------------------------------------------------------
-		/varset PackSlot ${FindItem[=Diamond Coin].ItemSlot} 
-		/varset ItemSlot ${FindItem[=Diamond Coin].ItemSlot2} 
- 
-		/varcalc PackSlot (${PackSlot}) - 22
-		/varcalc ItemSlot (${ItemSlot}) + 1 
-	
-		/if (${DebugMacro}) /echo PackSlot=(${PackSlot}) 
-		/if (${DebugMacro}) /echo ItemSlot=(${ItemSlot})
-		|---------------------------------------------------------------------
-		
-		/if (${DebugMacro}) /echo Grabbing my [\atDiamond Coin(s)\ax].
-		/if (${DebugMacro}) /echo /nomodkey /shift /itemnotify in pack${PackSlot} ${ItemSlot} leftmouseup
-		/nomodkey /shift /itemnotify in pack${PackSlot} ${ItemSlot} leftmouseup
-		/delay 2s ${Cursor.ID}
-		/if (${DebugMacro} && ${Cursor.ID}) /echo (Cursor.ID)=(${Cursor.ID})
-		
-		/if (!${Cursor.ID}) /goto :GetMoreDC
-		|--------------------------------------------------------
-					
-		|--------------------------------------------------------
-		| Time to Trade !!!
-		/if (${Cursor.ID}==${FindItem[=Diamond Coin].ID}) {
-			/echo --- I have (${CurrentDC}) [\atDiamond Coin(s)\ax] on Cursor to trade to (\ay${DCCollector}}\ax) !!!
-			/click left target
-			/delay 5
-
-			|-----------------------
-			| Chck for more stacks !
-			|-----------------------
-			; Update the DC and Alternate DC Currency ammount.
-			/call CalculateMyAssets
-	
-			|--------------------------------
-			| --- Check for MORE stacks !
-			/if (${CurrentDC}>0) {
-				/if (${DebugMacro}) /echo I still have more [\atDiamond Coin\ax] to trade (${CurrentDC})
-				/if (${DebugMacro}) /echo \ar***\ax FOUND [\atDiamond Coin\ax] in Pack(\at${PackSlot}\ax) Slot(\at${ItemSlot}\ax).
-				
-				/goto :GetMoreDC
-			}
-			|--------------------------------
-
-			/delay 2s ${Window[TradeWnd].Open} 
-			/if (${Window[TradeWnd].Open} && !${Cursor.ID}) /notify TradeWnd TRDW_Trade_Button leftmouseup
-		}	
-		|--------------------------------------------------------
-		
-		
-		|--------------------------------------------------------
-		| Wait for the trade to be completed by DCCollector
-		/if (${Window[TradeWnd].Open}) {
-		:WaitingOnDCTradeFinish
-		
-			|--------------------------------------------------------
-			| ---- CODE HERE TO MAKE REQUESTOR HIT TRADE ACCEPT.
-			/if (${ValidCommType.Equal[E3BCS]}) /e3bct ${DCCollector} /notify TradeWnd TRDW_Trade_Button LeftMouseUp				
-			/if (${ValidCommType.Equal[MQ2DanNet]}) /dex ${DCCollector} /notify TradeWnd TRDW_Trade_Button LeftMouseUp	
-			/if (${ValidCommType.Equal[MQ2EQBC]}) /bct ${DCCollector} //notify TradeWnd TRDW_Trade_Button LeftMouseUp				
-			|--------------------------------------------------------
-			
-		    /delay 5
-			/if (${Window[TradeWnd].Open}) /goto :WaitingOnDCTradeFinish		
-		}
-		|--------------------------------------------------------
-		
-		/if (${DebugMacro}) /echo ValidCommSetup = ${ValidCommSetup} | ValidCommType = ${ValidCommType}
-		/if (${DebugMacro} && ${ValidCommType.Equal[E3BCS]}) /echo /e3bct ${DCCollector} /varset PauseUntilTradeDone 0
-		/if (${DebugMacro} && ${ValidCommType.Equal[MQ2DanNet]}) /echo /dex ${DCCollector} /varset PauseUntilTradeDone 0
-		/if (${DebugMacro} && ${ValidCommType.Equal[MQ2EQBC]}) /echo /bct ${DCCollector} //varset PauseUntilTradeDone 0		
-				
-		/if (!${Window[TradeWnd].Open} && !${Cursor.ID}) {
-			/echo Trade Completed !!!!
-			| Give DCCollector command to move on to next group member.
-			/if (${ValidCommType.Equal[E3BCS]}) /e3bct ${DCCollector} /varset PauseUntilTradeDone 0
-			/if (${ValidCommType.Equal[MQ2DanNet]}) /dex ${DCCollector} /varset PauseUntilTradeDone 0
-			/if (${ValidCommType.Equal[MQ2EQBC]}) /bct ${DCCollector} //varset PauseUntilTradeDone 0
-		}
-		
-	} else {
+	/if (${CurrentDC}<=0) {
 		/echo \ar Sorry you don't any Diamond Coin(s) to trade right now !!!\ax
 		/g Sorry I don't have any Diamond Coin(s) to trade right now !!!
-		
-		| Give DCCollector command to move on to next group member.
-		/if (${ValidCommType.Equal[E3BCS]}) /e3bct ${DCCollector} /varset PauseUntilTradeDone 0
-		/if (${ValidCommType.Equal[MQ2DanNet]}) /dex ${DCCollector} /varset PauseUntilTradeDone 0
-		/if (${ValidCommType.Equal[MQ2EQBC]}) /bct ${DCCollector} //varset PauseUntilTradeDone 0	
+		/call ReleaseCollector ${DCCollector}
+		/return
 	}
-	|---------------------------------
+
+	| --- Group Member Check
+	/if (${SpawnCount[group ${DCCollector}]}==1) {
+		/echo (${DCCollector}) is a valid group member.
+	} else {
+		/echo (${DCCollector}) is \arNOT\ax a valid group member.
+		/echo Ending macro !
+		/call ReleaseCollector ${DCCollector}
+		/endmacro
+	}
+
+	/call CheckPlugin MQ2Nav
+
+	|--------------------------------------------------------
+	| HAND-IN ATTEMPT LOOP
+	| Every attempt: clean slate -> target the requestor BY ID -> get in range
+	| -> grab DC -> RE-TARGET -> hand in -> VERIFY who we are trading with.
+	| If the trade is with an NPC / pet / the wrong PC we cancel it, put the
+	| coin back in the bags, and start over at :TryDCHandIn.
+	|--------------------------------------------------------
+	:TryDCHandIn
+	/varcalc TradeAttempt ${TradeAttempt}+1
+	/if (${TradeAttempt}>${MaxTradeAttempts}) {
+		/echo \ar***\ax Could not hand [\atDiamond Coin\ax] to (\ay${DCCollector}\ax) after (\ay${MaxTradeAttempts}\ax) attempts. Giving up.
+		/call CancelAnyTrade
+		/call ReleaseCollector ${DCCollector}
+		/return
+	}
+	/if (${TradeAttempt}>1) /echo \ay--- Retrying [\atDiamond Coin\ax] hand-in to (\ay${DCCollector}\ax) : attempt (\ay${TradeAttempt}\ax/\ay${MaxTradeAttempts}\ax)
+
+	| Close any stray Trade / Give window and put anything on the cursor away.
+	/call CancelAnyTrade
+
+	/call CalculateMyAssets
+	/if (${CurrentDC}<=0) /goto :DCHandInDone
+
+	/call AcquireCollector ${DCCollector} ${DCCollectorID}
+	/if (!${Macro.Return.Equal[TRUE]}) {
+		/delay 10
+		/goto :TryDCHandIn
+	}
+	/call MoveToCollector ${DCCollector} ${DCCollectorID}
+
+	/varset StackGuard 0
+
+	|--------------------------------------------------------
+	| GRAB THE DC
+	|--------------------------------------------------------
+	:GetMoreDC
+	/varcalc StackGuard ${StackGuard}+1
+	/if (${StackGuard}>50) {
+		/echo \ar***\ax Unable to pick up [\atDiamond Coin\ax] from inventory.
+		/goto :TryDCHandIn
+	}
+
+	|---------------------------------------------------------------------
+	/varset PackSlot ${FindItem[=Diamond Coin].ItemSlot}
+	/varset ItemSlot ${FindItem[=Diamond Coin].ItemSlot2}
+
+	/varcalc PackSlot (${PackSlot}) - 22
+	/varcalc ItemSlot (${ItemSlot}) + 1
+
+	/if (${DebugMacro}) /echo PackSlot=(${PackSlot})
+	/if (${DebugMacro}) /echo ItemSlot=(${ItemSlot})
+	|---------------------------------------------------------------------
+
+	/if (${DebugMacro}) /echo Grabbing my [\atDiamond Coin(s)\ax].
+	/nomodkey /shift /itemnotify in pack${PackSlot} ${ItemSlot} leftmouseup
+	/delay 2s ${Cursor.ID}
+	/if (${DebugMacro} && ${Cursor.ID}) /echo (Cursor.ID)=(${Cursor.ID})
+
+	/if (!${Cursor.ID}) /goto :GetMoreDC
+	|--------------------------------------------------------
+
+	|--------------------------------------------------------
+	| Time to Trade !!!
+	|--------------------------------------------------------
+	/if (${Cursor.ID}==${FindItem[=Diamond Coin].ID}) {
+
+		| --- RE-TARGET the requestor RIGHT BEFORE the click. Something (E3 assist, pet
+		| --- logic, auto-target) may have changed our target while we were navigating
+		| --- or picking up the coin.
+		/call AcquireCollector ${DCCollector} ${DCCollectorID}
+		/if (!${Macro.Return.Equal[TRUE]}) /goto :TryDCHandIn
+
+		| --- Make sure we are still in range (a pet/mob may have knocked us around).
+		/if (${Spawn[id ${DCCollectorID}].Distance}>15) /call MoveToCollector ${DCCollector} ${DCCollectorID}
+
+		/echo --- I have (${CurrentDC}) [\atDiamond Coin(s)\ax] on Cursor to trade to (\ay${DCCollector}\ax) !!!
+		/click left target
+		/delay 2s ${Window[TradeWnd].Open} || ${Window[GiveWnd].Open}
+
+		| --- Did it go to the right character ?  NPC/pet => GiveWnd, other PC => wrong name on TradeWnd
+		/call VerifyTradePartner ${DCCollector} ${DCCollectorID}
+		/if (!${Macro.Return.Equal[TRUE]}) {
+			/echo \ar***\ax Hand-in went to the WRONG recipient. Cancelling trade and re-targeting (\ay${DCCollector}\ax).
+			/goto :TryDCHandIn
+		}
+		/delay 5
+
+		|-----------------------
+		| Check for more stacks !
+		|-----------------------
+		; Update the DC and Alternate DC Currency ammount.
+		/call CalculateMyAssets
+
+		|--------------------------------
+		| --- Check for MORE stacks !
+		/if (${CurrentDC}>0) {
+			/if (${DebugMacro}) /echo I still have more [\atDiamond Coin\ax] to trade (${CurrentDC})
+			/goto :GetMoreDC
+		}
+		|--------------------------------
+
+		/delay 2s ${Window[TradeWnd].Open}
+		/if (${Window[TradeWnd].Open} && !${Cursor.ID}) /notify TradeWnd TRDW_Trade_Button leftmouseup
+	} else {
+		| Cursor holds something that is not DC. Put it away and start over.
+		/goto :TryDCHandIn
+	}
+	|--------------------------------------------------------
+
+	|--------------------------------------------------------
+	| Wait for the trade to be completed by DCCollector
+	|--------------------------------------------------------
+	/varset WaitTicks 0
+	:WaitingOnDCTradeFinish
+	/if (${Window[TradeWnd].Open}) {
+
+		| --- Still trading with the right person ?
+		/call VerifyTradePartner ${DCCollector} ${DCCollectorID}
+		/if (!${Macro.Return.Equal[TRUE]}) {
+			/echo \ar***\ax Trade partner changed / is wrong. Cancelling.
+			/goto :TryDCHandIn
+		}
+
+		| ---- Make the requestor hit TRADE ACCEPT.
+		/call RemoteAcceptTrade ${DCCollector}
+
+		/delay 5
+		/varcalc WaitTicks ${WaitTicks}+1
+		/if (${WaitTicks}>${TradeFinishMaxTicks}) {
+			/echo \ar***\ax Trade with (\ay${DCCollector}\ax) did not finish in time. Cancelling.
+			/goto :TryDCHandIn
+		}
+		/goto :WaitingOnDCTradeFinish
+	}
+	|--------------------------------------------------------
+
+	| Trade window closed.  Did the coin really leave us ?
+	/delay 5
+	/call CalculateMyAssets
+	/if (${CurrentDC}>0 || ${Cursor.ID}) {
+		/echo \ar***\ax Trade window closed but I still have [\atDiamond Coin(s)\ax]. Trying again.
+		/goto :TryDCHandIn
+	}
+	/echo Trade Completed !!!!
+
+	:DCHandInDone
+	| Give DCCollector command to move on to next group member.
+	/call ReleaseCollector ${DCCollector}
 
   /return
 |---------------------------------------------------------------------------------
@@ -656,135 +868,309 @@ Sub GiveMeYourDC(string DCCollector, int DCCollectorID)
 |---------------------------------------------------------------------------------
 Sub GiveMeYourCash(string CASHCollector, int CASHCollectorID)
 
- 	/if (${DebugMacro}) /echo CASHCollector=(${CASHCollector}) 
-	/if (${DebugMacro}) /echo CASHCollectorID=(${CASHCollectorID}) 
-	
-	/if (${CASHCollector.NotEqual[NULL]} && !${Target.ID}) {
-		/echo Targetting (${CASHCollector}) for [\agCASH\ax] trade.
-		:GetCashTarget
-		/squelch /target ${CASHCollector}
-		/delay 3s ${Target.ID}==${CASHCollectorID}
-		/if (${Target.ID}!=${CASHCollectorID}) /goto :GetCashTarget
-	}
-	  	 
+ 	/if (${DebugMacro}) /echo CASHCollector=(${CASHCollector})
+	/if (${DebugMacro}) /echo CASHCollectorID=(${CASHCollectorID})
+
+	/declare TradeAttempt	int local 0
+	/declare WaitTicks		int local 0
+
 	| --- Group Member Check
-	/if ( ${SpawnCount[group ${CASHCollector}]}==1 ) {
-	     /echo (${CASHCollector}) is a valid group member.	  
+	/if (${SpawnCount[group ${CASHCollector}]}==1) {
+		/echo (${CASHCollector}) is a valid group member.
 	} else {
-	     /echo (${CASHCollector}) is \arNOT\ax a valid group member.
-	  /echo Ending macro !
-	  /end
+		/echo (${CASHCollector}) is \arNOT\ax a valid group member.
+		/echo Ending macro !
+		/call ReleaseCollector ${CASHCollector}
+		/endmacro
 	}
-		
+
 	/call CheckPlugin MQ2Nav
 
-	| --- Group Member Distance Check	  
-	/if (${Target.ID}==${CASHCollectorID} && ${Target.Distance}>15) {
-		/echo Moving to (${CASHCollector}) for [\agCASH\ax] trade.
-		/nav target
-		:Nav2CashCollector
-		/echo . . .
-		/delay 5 ${Target.Distance}<=15
-		/if (${Target.Distance}>15) /goto :Nav2CashCollector
-	} 		
-		
-	/if (${DebugMacro}) /echo Looking / Facing (${CASHCollector}).
-	/face fast
-	/look 0
-	/delay 10
-	
-	|--- DO THE TRADE
-	
 	|---------------------------------------------------------------------
 	|--- PLAT  ---    /shift /notify InventoryWindow IW_Money0 leftmouseup
 	|--- GOLD  ---    /shift /notify InventoryWindow IW_Money1 leftmouseup
 	|--- SILV  ---    /shift /notify InventoryWindow IW_Money2 leftmouseup
 	|--- COPP  ---    /shift /notify InventoryWindow IW_Money3 leftmouseup
 	|---------------------------------------------------------------------
-	
+
 	/if (${DebugMacro}) /echo PLAT:(\ar${Me.Platinum}\ax) --- GOLD:(\ay${Me.Gold}\ax) --- SILVER:(\aw${Me.Silver}\ax) --- COPPER:(\ap${Me.Copper}\ax)
-	
-	; Open the Inventory Window if it is closed
-	|----------------------------------------------
-	/if (!${Window[InventoryWindow].Open}) /call OpenInvWindow
-	|----------------------------------------------	
-	
-	/delay 5s ${Window[InventoryWindow].Open}
-	
+
 	|I GOt Nothing To Give !!!
-	/if (${Me.Platinum}==0 && (${Me.Gold}==0) && (${Me.Silver}==0) && (${Me.Copper}==0)) {
-		/goto :NoCashToTrade
+	/if (${Me.Platinum}==0 && ${Me.Gold}==0 && ${Me.Silver}==0 && ${Me.Copper}==0) /goto :CashHandInDone
+
+	:TryCashHandIn
+	/varcalc TradeAttempt ${TradeAttempt}+1
+	/if (${TradeAttempt}>${MaxTradeAttempts}) {
+		/echo \ar***\ax Could not hand [\agCASH\ax] to (\ay${CASHCollector}\ax) after (\ay${MaxTradeAttempts}\ax) attempts. Giving up.
+		/call CancelAnyTrade
+		/goto :CashHandInDone
 	}
-	
-    /if (${Me.Platinum}>0) {
-      /shift /notify InventoryWindow IW_Money0 leftmouseup
-      /delay 7
-	  /click left target
-	  /delay 7
-    }
-	
-    /if (${Me.Gold}>0) {
-      /shift /notify InventoryWindow IW_Money1 leftmouseup
-      /delay 7
-	  /click left target
-	  /delay 7
-    }
+	/if (${TradeAttempt}>1) /echo \ay--- Retrying [\agCASH\ax] hand-in to (\ay${CASHCollector}\ax) : attempt (\ay${TradeAttempt}\ax/\ay${MaxTradeAttempts}\ax)
 
-    /if (${Me.Silver}>0) {
-      /shift /notify InventoryWindow IW_Money2 leftmouseup
-      /delay 7
-	  /click left target
-	  /delay 7
-    }
+	; Open the Inventory Window if it is closed
+	/if (!${Window[InventoryWindow].Open}) /call OpenInvWindow
+	/delay 5s ${Window[InventoryWindow].Open}
 
-    /if (${Me.Copper}>0) {
-      /shift /notify InventoryWindow IW_Money3 leftmouseup
-      /delay 7
-	  /click left target
-	  /delay 7
-    }
-		
-	/delay 2s ${Window[TradeWnd].Open} 
-	
+	| Close any stray Trade / Give window and put anything on the cursor away.
+	/call CancelAnyTrade
+
+	/if (${Me.Platinum}==0 && ${Me.Gold}==0 && ${Me.Silver}==0 && ${Me.Copper}==0) /goto :CashHandInDone
+
+	/call AcquireCollector ${CASHCollector} ${CASHCollectorID}
+	/if (!${Macro.Return.Equal[TRUE]}) {
+		/delay 10
+		/goto :TryCashHandIn
+	}
+	/call MoveToCollector ${CASHCollector} ${CASHCollectorID}
+
+	| Each coin type is picked up, the requestor is RE-TARGETED, handed in, and VERIFIED.
+	/if (${Me.Platinum}>0) {
+		/call HandInCoin IW_Money0 ${CASHCollector} ${CASHCollectorID}
+		/if (!${Macro.Return.Equal[TRUE]}) /goto :TryCashHandIn
+	}
+	/if (${Me.Gold}>0) {
+		/call HandInCoin IW_Money1 ${CASHCollector} ${CASHCollectorID}
+		/if (!${Macro.Return.Equal[TRUE]}) /goto :TryCashHandIn
+	}
+	/if (${Me.Silver}>0) {
+		/call HandInCoin IW_Money2 ${CASHCollector} ${CASHCollectorID}
+		/if (!${Macro.Return.Equal[TRUE]}) /goto :TryCashHandIn
+	}
+	/if (${Me.Copper}>0) {
+		/call HandInCoin IW_Money3 ${CASHCollector} ${CASHCollectorID}
+		/if (!${Macro.Return.Equal[TRUE]}) /goto :TryCashHandIn
+	}
+
+	/delay 2s ${Window[TradeWnd].Open}
 	/if (${Window[TradeWnd].Open} && !${Cursor.ID}) /notify TradeWnd TRDW_Trade_Button leftmouseup
-		
+
 	|--------------------------------------------------------
 	| Wait for the trade to be completed by CASHCollector
-	/if (${Window[TradeWnd].Open}) {
+	|--------------------------------------------------------
+	/varset WaitTicks 0
 	:WaitingOnCashTradeFinish
-	
-		|--------------------------------------------------------
-		| ---- CODE HERE TO MAKE REQUESTOR HIT TRADE ACCEPT.
-		/if (${ValidCommType.Equal[E3BCS]}) /e3bct ${CASHCollector} /notify TradeWnd TRDW_Trade_Button LeftMouseUp
-		/if (${ValidCommType.Equal[MQ2DanNet]}) /dex ${CASHCollector} /notify TradeWnd TRDW_Trade_Button LeftMouseUp	
-		/if (${ValidCommType.Equal[MQ2EQBC]}) /bct ${CASHCollector} //notify TradeWnd TRDW_Trade_Button LeftMouseUp			
-		|--------------------------------------------------------
-		
-	    /delay 5
-		/if (${Window[TradeWnd].Open}) /goto :WaitingOnCashTradeFinish		
+	/if (${Window[TradeWnd].Open}) {
+
+		| --- Still trading with the right person ?
+		/call VerifyTradePartner ${CASHCollector} ${CASHCollectorID}
+		/if (!${Macro.Return.Equal[TRUE]}) {
+			/echo \ar***\ax Trade partner changed / is wrong. Cancelling.
+			/goto :TryCashHandIn
+		}
+
+		| ---- Make the requestor hit TRADE ACCEPT.
+		/call RemoteAcceptTrade ${CASHCollector}
+
+		/delay 5
+		/varcalc WaitTicks ${WaitTicks}+1
+		/if (${WaitTicks}>${TradeFinishMaxTicks}) {
+			/echo \ar***\ax Trade with (\ay${CASHCollector}\ax) did not finish in time. Cancelling.
+			/goto :TryCashHandIn
+		}
+		/goto :WaitingOnCashTradeFinish
 	}
 	|--------------------------------------------------------
-		
-	:NoCashToTrade
-	
-		/if (${DebugMacro}) /echo ValidCommSetup = ${ValidCommSetup} | ValidCommType = ${ValidCommType}
-		/if (${DebugMacro} && ${ValidCommType.Equal[E3BCS]}) /echo /e3bct ${CASHCollector} /varset PauseUntilTradeDone 0
-		/if (${DebugMacro} && ${ValidCommType.Equal[MQ2DanNet]}) /dex ${CASHCollector} /varset PauseUntilTradeDone 0
-		/if (${DebugMacro} && ${ValidCommType.Equal[MQ2EQBC]}) /echo /bct ${CASHCollector} //varset PauseUntilTradeDone 0
-	
-	/if (!${Window[TradeWnd].Open} && !${Cursor.ID}) {
-		/echo Trade Completed !!!!
-		| Give CASHCollector command to move on to next group member.
-		/if (${ValidCommType.Equal[E3BCS]}) /e3bct ${CASHCollector} /varset PauseUntilTradeDone 0
-		/if (${ValidCommType.Equal[MQ2DanNet]}) /dex ${CASHCollector} /varset PauseUntilTradeDone 0
-		/if (${ValidCommType.Equal[MQ2EQBC]}) /bct ${CASHCollector} //varset PauseUntilTradeDone 0		
-	}
-	|---------------------------------
+
+	/echo Trade Completed !!!!
+
+	:CashHandInDone
+	| Give CASHCollector command to move on to next group member.
+	/call ReleaseCollector ${CASHCollector}
 
 	; Close the Inventory Window if it is open
 	|----------------------------------------------
 	/if (${Window[InventoryWindow].Open}) /call CloseInvWindow
-	|----------------------------------------------		
+	|----------------------------------------------
+
+  /return
+|---------------------------------------------------------------------------------
+
+
+|---------------------------------------------------------------------------------
+| SUB: HandInCoin
+| Picks up one coin type, re-targets the requestor, hands it in and verifies the
+| recipient.  Returns TRUE / FALSE.
+|---------------------------------------------------------------------------------
+Sub HandInCoin(string CoinSlot, string Who, int WhoID)
+
+	/shift /notify InventoryWindow ${CoinSlot} leftmouseup
+	/delay 7
+
+	/call AcquireCollector ${Who} ${WhoID}
+	/if (!${Macro.Return.Equal[TRUE]}) /return FALSE
+
+	/click left target
+	/delay 2s ${Window[TradeWnd].Open} || ${Window[GiveWnd].Open}
+
+	/call VerifyTradePartner ${Who} ${WhoID}
+	/if (!${Macro.Return.Equal[TRUE]}) {
+		/echo \ar***\ax Coins went to the WRONG recipient. Cancelling and re-targeting (\ay${Who}\ax).
+		/return FALSE
+	}
+	/delay 7
+
+  /return TRUE
+|---------------------------------------------------------------------------------
+
+
+|---------------------------------------------------------------------------------
+| SUB: AcquireCollector
+| Targets the requestor BY SPAWN ID (never by name, so a pet / NPC / similarly
+| named spawn can't be picked) and confirms the target took. Returns TRUE / FALSE.
+|---------------------------------------------------------------------------------
+Sub AcquireCollector(string Who, int WhoID)
+
+	/declare TgtTry int local 0
+
+	:RetryAcquireTarget
+	/if (!${Spawn[id ${WhoID}].ID}) {
+		/echo \ar***\ax Cannot find (\ay${Who}\ax) ID:${WhoID} in this zone !
+		/return FALSE
+	}
+
+	/if (${Target.ID}!=${WhoID}) {
+		/squelch /target id ${WhoID}
+		/delay 2s ${Target.ID}==${WhoID}
+	}
+	/if (${Target.ID}==${WhoID}) /return TRUE
+
+	/varcalc TgtTry ${TgtTry}+1
+	/if (${TgtTry}<5) /goto :RetryAcquireTarget
+
+	/echo \ar***\ax Unable to target (\ay${Who}\ax) ID:${WhoID}
+  /return FALSE
+|---------------------------------------------------------------------------------
+
+
+|---------------------------------------------------------------------------------
+| SUB: MoveToCollector
+| Navigates to the requestor by ID (so it doesn't matter what is targeted), stops
+| the nav on arrival, and faces them.
+|---------------------------------------------------------------------------------
+Sub MoveToCollector(string Who, int WhoID)
+
+	/declare NavTicks int local 0
+
+	/if (${Spawn[id ${WhoID}].Distance}>15) {
+		/echo Moving to (${Who}) for trade.
+		/nav id ${WhoID}
+		:Nav2Collector
+		/delay 5 ${Spawn[id ${WhoID}].Distance}<=15
+		/varcalc NavTicks ${NavTicks}+1
+		/if (${Spawn[id ${WhoID}].Distance}>15 && ${NavTicks}<60) /goto :Nav2Collector
+		/if (${Navigation.Active}) /nav stop
+	}
+
+	/if (${Target.ID}!=${WhoID}) /squelch /target id ${WhoID}
+	/if (${DebugMacro}) /echo Looking / Facing (${Who}).
+	/face fast id ${WhoID}
+	/look 0
+	/delay 10
+
+  /return
+|---------------------------------------------------------------------------------
+
+
+|---------------------------------------------------------------------------------
+| SUB: VerifyTradePartner
+| Returns TRUE only if a TRADE window is open with the expected character.
+| Returns FALSE if:
+|   - the GIVE window is open (we handed to an NPC or a pet), or
+|   - no window opened at all, or
+|   - the Trade window shows a different name (wrong PC).
+|---------------------------------------------------------------------------------
+Sub VerifyTradePartner(string Who, int WhoID)
+
+	/if (${Window[GiveWnd].Open}) {
+		/echo \ar***\ax Give window is open - that is an NPC or a PET, not (\ay${Who}\ax) !
+		/return FALSE
+	}
+
+	/if (!${Window[TradeWnd].Open}) {
+		/echo \ar***\ax No trade window opened.
+		/return FALSE
+	}
+
+	/declare PartnerName string local ${Window[TradeWnd].Child[TRDW_HisName].Text}
+	/if (${DebugMacro}) /echo Trade partner label reads: (${PartnerName})
+
+	| We could read the label: it must be our requestor.
+	/if (${PartnerName.NotEqual[NULL]} && ${PartnerName.Length}>0) {
+		/if (${PartnerName.NotEqual[${Who}]}) {
+			/echo \ar***\ax Trading with (\ay${PartnerName}\ax) instead of (\ay${Who}\ax) !
+			/return FALSE
+		}
+		/return TRUE
+	}
+
+	| Label unreadable: fall back to the current target.
+	/if (${Target.ID}!=${WhoID}) /return FALSE
+
+  /return TRUE
+|---------------------------------------------------------------------------------
+
+
+|---------------------------------------------------------------------------------
+| SUB: CancelAnyTrade
+| Cancels a Trade or Give window if one is open and puts whatever is on the cursor
+| back into the bags.
+|---------------------------------------------------------------------------------
+Sub CancelAnyTrade
+
+	/declare CursorTries int local 0
+
+	/if (${Window[GiveWnd].Open}) {
+		/notify GiveWnd GVW_Cancel_Button leftmouseup
+		/delay 2s !${Window[GiveWnd].Open}
+	}
+	/if (${Window[TradeWnd].Open}) {
+		/notify TradeWnd TRDW_Cancel_Button leftmouseup
+		/delay 2s !${Window[TradeWnd].Open}
+	}
+	/delay 5
+
+	| Put anything on the cursor (cancelled items / coin) back into the bags.
+	:ClearCursorAfterCancel
+	/if (${Cursor.ID}) {
+		/autoinventory
+		/delay 5
+		/varcalc CursorTries ${CursorTries}+1
+		/if (${Cursor.ID} && ${CursorTries}<10) /goto :ClearCursorAfterCancel
+	} else {
+		/autoinventory
+		/delay 2
+	}
+
+  /return
+|---------------------------------------------------------------------------------
+
+
+|---------------------------------------------------------------------------------
+| SUB: RemoteAcceptTrade
+| Tells the requestor to click ACCEPT on their trade window.
+|---------------------------------------------------------------------------------
+Sub RemoteAcceptTrade(string Collector)
+
+	/if (${ValidCommType.Equal[E3BCS]}) /e3bct ${Collector} /notify TradeWnd TRDW_Trade_Button LeftMouseUp
+	/if (${ValidCommType.Equal[MQ2DanNet]}) /dex ${Collector} /notify TradeWnd TRDW_Trade_Button LeftMouseUp
+	/if (${ValidCommType.Equal[MQ2EQBC]}) /bct ${Collector} //notify TradeWnd TRDW_Trade_Button LeftMouseUp
+
+  /return
+|---------------------------------------------------------------------------------
+
+
+|---------------------------------------------------------------------------------
+| SUB: ReleaseCollector
+| Tells the requestor we are finished (success OR failure) so its wait loop ends
+| and it moves on to the next group member.  ALWAYS call this on every exit path.
+|---------------------------------------------------------------------------------
+Sub ReleaseCollector(string Collector)
+
+	/if (${DebugMacro}) /echo ValidCommSetup = ${ValidCommSetup} | ValidCommType = ${ValidCommType}
+
+	/if (${ValidCommType.Equal[E3BCS]}) /e3bct ${Collector} /varset PauseUntilTradeDone 0
+	/if (${ValidCommType.Equal[MQ2DanNet]}) /dex ${Collector} /varset PauseUntilTradeDone 0
+	/if (${ValidCommType.Equal[MQ2EQBC]}) /bct ${Collector} //varset PauseUntilTradeDone 0
 
   /return
 |---------------------------------------------------------------------------------
